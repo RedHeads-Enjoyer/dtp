@@ -37,7 +37,7 @@ const MetricsSection = ({ metrics }: MetricsSectionProps) => {
   return (
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24 }}>
       <MetricBarChart title="MAE"  dataKey="MAE"  data={maeData}  color={COLORS.baseline} />
-      <MetricBarChart title="MASE" dataKey="MASE" data={maseData} color={COLORS.ridge} />
+      <MetricBarChart title="MASE" dataKey="MASE" data={maseData} color={COLORS.baseline} />
     </div>
   );
 };

@@ -29,7 +29,6 @@ export const MetricBarChart = ({ title, dataKey, data, color }: MetricBarChartPr
           <Bar
           dataKey={dataKey}
           name={title}
-          fill={color}
           shape={(props: any) => {
             const { x, y, width, height, index } = props;
             const isBest = data[index]?.isBest;
