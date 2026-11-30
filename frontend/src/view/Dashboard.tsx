@@ -6,16 +6,33 @@ import {ExplorationSection} from "../components/Charts/ExplorationSection.tsx";
 import {MetricsSection} from "../components/Charts/MetricsSection.tsx";
 import {SensitivitySection} from "../components/Charts/SensitivitySection.tsx";
 import {PeriodImportanceSection} from "../components/Charts/PeriodImportanceSection.tsx";
+import type {Exploration, ForecastPoint, Sensitivity} from "../types.ts";
+import {useRequest} from "../hooks/useRequest.ts";
 
+type AnalysisResponse = {
+  explanation: Exploration;
+  sensitivity: Sensitivity;
+  date: string;
+};
 
 export const Dashboard = () => {
   const { data, loading } = useDashboard();
+  const { request, data: pointData, loading: pointLoading } = useRequest<AnalysisResponse>();
+
+  const handleSelect = (point: ForecastPoint) => {
+    const query = new URLSearchParams({ date: point.date });
+    void request(`/api/dashboard/analysis?${query}`);
+  };
 
   if (loading) return <Loader />;
   if (!data)   return <div>Нет данных. Сначала запустите модели.</div>;
 
   const nextDate = data.forecast.at(-1)?.date ?? "";
   const historyLen = data.forecast.length - 1;
+
+  const pointDate = pointData?.date ?? data.explanation?.date ?? nextDate;
+  const explanation = pointData ? pointData.explanation : data.explanation;
+  const sensitivity = pointData ? pointData.sensitivity : data.sensitivity;
 
   return (
     <div>
@@ -29,13 +46,13 @@ export const Dashboard = () => {
       <PeriodImportanceSection first={data.first_period} second={data.second_period} />
 
       <h3>Последние {historyLen} дней и прогноз на {nextDate}</h3>
-      <ForecastSection data={data.forecast} />
+      <ForecastSection data={data.forecast} onSelect={handleSelect} />
 
-      <h3>Вклады признаков в прогноз LightGBM на {nextDate}</h3>
-      <ExplorationSection data={data.explanation} />
+      <h3>Вклады признаков в прогноз LightGBM на {pointDate}</h3>
+      <ExplorationSection data={explanation} loading={pointLoading}/>
 
-      <h3>Зависимость прогноза LightGBM от числа ДТП в прошлый день</h3>
-      <SensitivitySection data={data.sensitivity} />
+      <h3>Зависимость прогноза LightGBM на {pointDate} от числа ДТП в прошлый день</h3>
+      <SensitivitySection data={sensitivity} loading={pointLoading} />
     </div>
   );
 }

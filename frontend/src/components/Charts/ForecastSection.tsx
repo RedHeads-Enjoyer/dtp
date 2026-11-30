@@ -12,13 +12,20 @@ import {
 import {COLORS} from "./colors.ts";
 
 type ForecastSectionProps = {
-  data: ForecastPoint[]
+  data: ForecastPoint[];
+  onSelect: (point: ForecastPoint) => void;
 }
 
-export const ForecastSection = ({ data }: ForecastSectionProps) => {
+export const ForecastSection = ({ data, onSelect }: ForecastSectionProps) => {
   return (
     <ResponsiveContainer width="100%" height={300}>
-      <LineChart data={data}>
+      <LineChart
+        data={data}
+        onClick={(state) => {
+          const point = data.find(({ date }) => date === state?.activeLabel);
+          if (point) onSelect?.(point);
+        }}
+      >
         <CartesianGrid strokeDasharray="3 3" />
         <XAxis dataKey="date" tick={{ fontSize: 11 }} interval={Math.floor(data.length / 8)} />
         <YAxis

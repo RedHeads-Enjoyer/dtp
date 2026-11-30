@@ -1,10 +1,11 @@
 from fastapi import FastAPI, File, HTTPException, UploadFile, BackgroundTasks
 
+from datetime import date as Date
 from db.connection import init_db, get_connection
 from models.BaseModel import BaseModel
 from models.LGBMModel import LGBMModel
 from models.RidgeModel import RidgeModel
-from services.dashboard import get_dashboard_data
+from services.dashboard import get_dashboard_data, get_dashboard_analysis
 from services.dtp import import_dtp, get_raw_dtp, get_load_log, get_daily
 from services.feature import get_features, is_features_ready
 from services.models import fetch_model
@@ -83,3 +84,10 @@ def list_features(model_id: int = 1):
 def dashboard():
     with get_connection() as conn:
         return get_dashboard_data(conn)
+
+@app.get("/api/dashboard/analysis")
+def dashboard_analysis(date: Date):
+    with get_connection() as conn:
+        analysis = get_dashboard_analysis(conn, target_date=date)
+
+    return analysis

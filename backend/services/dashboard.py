@@ -1,5 +1,7 @@
 from typing import Any
+from datetime import date
 
+import numpy as np
 from sklearn.inspection import permutation_importance
 
 from models.BaseModel import BaseModel
@@ -17,7 +19,7 @@ def get_dashboard_data(conn) -> dict:
     test_dates  = X_test["date"].dt.strftime("%Y-%m-%d").tolist()
     actual_test = y_test.tolist()
 
-    importance, explanation, lag_1_sensitivity, first_period, second_period = (_build_importance(conn, X_test, y_test))
+    importance, explanation, lag_1_sensitivity, first_period, second_period = _build_importance(conn, X_test, y_test)
 
     return {
         "metrics":  _build_metrics(conn),
@@ -118,24 +120,28 @@ def _fetch_artifact_path(conn, model_id: int) -> str | None:
 
     return row[0] if row else None
 
-def _build_importance(conn, X_test, y_test) -> tuple[None, None] | tuple[
-    dict[str, list[dict[str, float | int | Any]]], dict[str, str | float | int | list[dict[str, float | int | Any]]],
-    dict[str, str | list[dict[str, int | float]]] | None, dict[str, Any] | None, dict[str, Any] | None]:
-    if X_test.empty:
-        return None, None
 
-    path = _fetch_artifact_path(conn, model_id=3)
-    if path is None:
-        return None, None
+DashboardBlock = dict[str, Any]
+ImportanceResult = tuple[
+    DashboardBlock | None,
+    DashboardBlock | None,
+    DashboardBlock | None,
+    DashboardBlock | None,
+    DashboardBlock | None,
+]
 
-    saved_model = joblib.load(path)
-    model = getattr(saved_model, "model", saved_model)
 
-    features = model.booster_.feature_name()
-    X = X_test.loc[:, features]
+def _feature_values(features, values) -> list[DashboardBlock]:
+    return [
+        {"feature": name, "value": float(value)}
+        for name, value in zip(features, values)
+    ]
 
-    shap_values = model.predict(X, pred_contrib=True)
-    mean_abs_shap = abs(shap_values[:, :-1]).mean(axis=0)
+
+def _calc_global_importance(
+    model, X: pd.DataFrame, y_test, features: list[str], abs_shap: np.ndarray
+) -> DashboardBlock:
+    shap_items = _feature_values(features, abs_shap.mean(axis=0))
 
     permutation = permutation_importance(
         model,
@@ -145,87 +151,158 @@ def _build_importance(conn, X_test, y_test) -> tuple[None, None] | tuple[
         n_repeats=10,
         random_state=SEED,
     )
+    permutation_items = _feature_values(features, permutation.importances_mean)
 
-    shap_items = [
-        {"feature": name, "value": float(value)}
-        for name, value in zip(features, mean_abs_shap)
-    ]
-    permutation_items = [
-        {"feature": name, "value": float(value)}
-        for name, value in zip(features, permutation.importances_mean)
-    ]
-
-    importance = {
+    return {
         "shap": sorted(shap_items, key=lambda item: item["value"], reverse=True),
         "permutation": sorted(
             permutation_items, key=lambda item: item["value"], reverse=True
         ),
     }
 
-    last_shap = shap_values[-1]
-    feature_date = pd.Timestamp(X_test["date"].iloc[-1])
+
+def _build_local_explanation(
+    last_shap: np.ndarray, features: list[str], feature_date: pd.Timestamp
+) -> DashboardBlock:
     forecast_date = feature_date + pd.Timedelta(days=1)
     prediction = float(last_shap.sum())
+    contributions = _feature_values(features, last_shap[:-1])
 
-    local_items = [
-        {"feature": name, "value": float(value)}
-        for name, value in zip(features, last_shap[:-1])
-    ]
-
-    explanation = {
+    return {
         "date": forecast_date.date().isoformat(),
         "feature_date": feature_date.date().isoformat(),
         "base_value": float(last_shap[-1]),
         "prediction": prediction,
         "prediction_rounded": int(round(prediction)),
         "contributions": sorted(
-            local_items, key=lambda item: abs(item["value"]), reverse=True
+            contributions, key=lambda item: abs(item["value"]), reverse=True
         ),
     }
 
-    lag_1_sensitivity = None
 
-    if "accidents_lag_1" in features:
-        lag_values = list(range(51))
-        scenarios = X.iloc[[len(X) - 1] * len(lag_values)].reset_index(drop=True)
-        scenarios["accidents_lag_1"] = lag_values
+def _calc_lag_1_sensitivity(
+    model, X: pd.DataFrame, feature_date: pd.Timestamp
+) -> DashboardBlock | None:
+    feature = "accidents_lag_1"
+    if feature not in X.columns:
+        return None
 
-        predictions = model.predict(scenarios)
-        lag_1_sensitivity = {
-            "feature_date": feature_date.date().isoformat(),
-            "feature": "accidents_lag_1",
-            "points": [
-                {"lag_1": lag, "prediction": float(pred)}
-                for lag, pred in zip(lag_values, predictions)
-            ],
-        }
+    lag_values = list(range(51))
+    scenarios = X.iloc[[-1] * len(lag_values)].reset_index(drop=True)
+    scenarios[feature] = lag_values
+    predictions = model.predict(scenarios)
 
+    return {
+        "feature_date": feature_date.date().isoformat(),
+        "feature": feature,
+        "points": [
+            {"lag_1": lag, "prediction": float(pred)}
+            for lag, pred in zip(lag_values, predictions)
+        ],
+    }
+
+
+def _summarize_shap_period(
+    dates: pd.Series,
+    abs_shap: np.ndarray,
+    features: list[str],
+    feature_order: list[str],
+) -> DashboardBlock | None:
+    if dates.empty:
+        return None
+
+    values_by_feature = dict(zip(features, abs_shap.mean(axis=0)))
+    return {
+        "date_from": pd.Timestamp(dates.min()).date().isoformat(),
+        "date_to": pd.Timestamp(dates.max()).date().isoformat(),
+        "n_observations": len(dates),
+        "shap": _feature_values(
+            feature_order, (values_by_feature[name] for name in feature_order)
+        ),
+    }
+
+
+def _calc_shap_by_test_half(
+    dates: pd.Series,
+    abs_shap: np.ndarray,
+    features: list[str],
+    feature_order: list[str],
+) -> tuple[DashboardBlock | None, DashboardBlock | None]:
+    split = len(dates) // 2
+    first = _summarize_shap_period(
+        dates.iloc[:split], abs_shap[:split], features, feature_order
+    )
+    second = _summarize_shap_period(
+        dates.iloc[split:], abs_shap[split:], features, feature_order
+    )
+    return first, second
+
+
+def _build_importance(conn, X_test: pd.DataFrame, y_test) -> ImportanceResult:
+    if X_test.empty:
+        return None, None, None, None, None
+
+    path = _fetch_artifact_path(conn, model_id=3)
+    if path is None:
+        return None, None, None, None, None
+
+    saved_model = joblib.load(path)
+    model = getattr(saved_model, "model", saved_model)
+    features = model.booster_.feature_name()
+
+    X = X_test.loc[:, features]
     dates = X_test["date"]
-    abs_shap = abs(shap_values[:, :-1])  # Последний столбец — базовое значение
-    feature_order = [item["feature"] for item in importance["shap"]]
+    feature_date = pd.Timestamp(dates.iloc[-1])
 
-    def build_period(mask: pd.Series) -> dict[str, Any] | None:
-        if not mask.any():
+    shap_values = model.predict(X, pred_contrib=True)
+    abs_shap = np.abs(shap_values[:, :-1])
+
+    importance = _calc_global_importance(model, X, y_test, features, abs_shap)
+    explanation = _build_local_explanation(shap_values[-1], features, feature_date)
+    sensitivity = _calc_lag_1_sensitivity(model, X, feature_date)
+
+    feature_order = [item["feature"] for item in importance["shap"]]
+    first_period, second_period = _calc_shap_by_test_half(
+        dates, abs_shap, features, feature_order
+    )
+
+    return importance, explanation, sensitivity, first_period, second_period
+
+
+def get_dashboard_analysis(conn, target_date: date) -> DashboardBlock | None:
+    _, X_test, _, _, _ = load_features(withDate=True)
+
+    if X_test.empty:
+        return None
+
+    last_row = X_test.iloc[[-1]]
+    last_date = pd.Timestamp(last_row["date"].iloc[0])
+    next_date = (last_date + pd.Timedelta(days=1)).date()
+
+    if target_date == next_date:
+        rows = last_row
+    else:
+        rows = X_test.loc[X_test["date"].dt.date.eq(target_date)]
+        if rows.empty:
             return None
 
-        period_dates = dates[mask]
-        mean_values = abs_shap[mask.to_numpy()].mean(axis=0)
-        values_by_feature = dict(zip(features, mean_values))
+    path = _fetch_artifact_path(conn, model_id=3)
+    if path is None:
+        return None
 
-        return {
-            "date_from": period_dates.min().date().isoformat(),
-            "date_to": period_dates.max().date().isoformat(),
-            "n_observations": int(mask.sum()),
-            "shap": [
-                {"feature": name, "value": float(values_by_feature[name])}
-                for name in feature_order
-            ],
-        }
+    saved_model = joblib.load(path)
+    model = getattr(saved_model, "model", saved_model)
+    features = model.booster_.feature_name()
 
-    split = len(dates) // 2
-    positions = pd.Series(range(len(dates)), index=dates.index)
+    feature_date = pd.Timestamp(rows["date"].iloc[0])
+    X = rows.loc[:, features].iloc[[0]]
+    shap_row = model.predict(X, pred_contrib=True)[0]
 
-    first_period = build_period(positions < split)
-    second_period = build_period(positions >= split)
+    explanation = _build_local_explanation(shap_row, features, feature_date)
+    explanation["date"] = target_date.isoformat()
 
-    return importance, explanation, lag_1_sensitivity, first_period, second_period
+    return {
+        "date": target_date.isoformat(),
+        "explanation": explanation,
+        "sensitivity": _calc_lag_1_sensitivity(model, X, feature_date),
+    }

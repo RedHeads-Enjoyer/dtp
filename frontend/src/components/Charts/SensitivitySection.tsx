@@ -1,17 +1,19 @@
 import type {Sensitivity} from "../../types.ts";
 import {CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis} from "recharts";
 import {COLORS} from "./colors.ts";
+import {Loader} from "../Loader/Loader.tsx";
 
 type SensitivitySectionProps = {
-  data: Sensitivity
+  data: Sensitivity;
+  loading: boolean;
 }
 
-export const SensitivitySection = ({ data }: SensitivitySectionProps) => {
+export const SensitivitySection = ({ data, loading }: SensitivitySectionProps) => {
   const formatTick = new Intl.NumberFormat("ru-RU", {
     maximumFractionDigits: 2,
   });
 
-  return (<div>
+  return (<div className={"section"}>
     <p>Прогноз на {data.feature_date}: меняется только число ДТП накануне (accidents_lag_1). Остальные признаки остаются неизменными. </p>
 
     <ResponsiveContainer width="100%" height={300}>
@@ -51,5 +53,15 @@ export const SensitivitySection = ({ data }: SensitivitySectionProps) => {
 
       </LineChart>
     </ResponsiveContainer>
+
+    {loading && (
+      <div
+        className={"loading__overlay"}
+        role="status"
+        aria-label="Загрузка анализа"
+      >
+        <Loader />
+      </div>
+    )}
   </div>)
 }
