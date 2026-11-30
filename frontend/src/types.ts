@@ -172,10 +172,19 @@ export type Sensitivity = {
   points: SensitivityItem[];
 };
 
+export type ShapPeriod = {
+  date_from: string;
+  date_to: string;
+  n_observations: number;
+  shap: ImportanceItem[];
+};
+
 export type DashboardData = {
   metrics:  Metric[];
   forecast: ForecastPoint[];
   importance: Importance;
   explanation: Exploration;
   sensitivity: Sensitivity
+  first_period: ShapPeriod;
+  second_period: ShapPeriod;
 }

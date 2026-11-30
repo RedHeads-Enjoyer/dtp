@@ -17,7 +17,7 @@ def get_dashboard_data(conn) -> dict:
     test_dates  = X_test["date"].dt.strftime("%Y-%m-%d").tolist()
     actual_test = y_test.tolist()
 
-    importance, explanation, lag_1_sensitivity = _build_importance(conn, X_test, y_test)
+    importance, explanation, lag_1_sensitivity, first_period, second_period = (_build_importance(conn, X_test, y_test))
 
     return {
         "metrics":  _build_metrics(conn),
@@ -25,6 +25,8 @@ def get_dashboard_data(conn) -> dict:
         "importance": importance,
         "explanation": explanation,
         "sensitivity": lag_1_sensitivity,
+        "first_period": first_period,
+        "second_period": second_period,
     }
 
 
@@ -118,7 +120,7 @@ def _fetch_artifact_path(conn, model_id: int) -> str | None:
 
 def _build_importance(conn, X_test, y_test) -> tuple[None, None] | tuple[
     dict[str, list[dict[str, float | int | Any]]], dict[str, str | float | int | list[dict[str, float | int | Any]]],
-    dict[str, str | list[dict[str, int | float]]] | None]:
+    dict[str, str | list[dict[str, int | float]]] | None, dict[str, Any] | None, dict[str, Any] | None]:
     if X_test.empty:
         return None, None
 
@@ -198,4 +200,32 @@ def _build_importance(conn, X_test, y_test) -> tuple[None, None] | tuple[
             ],
         }
 
-    return importance, explanation, lag_1_sensitivity
+    dates = X_test["date"]
+    abs_shap = abs(shap_values[:, :-1])  # Последний столбец — базовое значение
+    feature_order = [item["feature"] for item in importance["shap"]]
+
+    def build_period(mask: pd.Series) -> dict[str, Any] | None:
+        if not mask.any():
+            return None
+
+        period_dates = dates[mask]
+        mean_values = abs_shap[mask.to_numpy()].mean(axis=0)
+        values_by_feature = dict(zip(features, mean_values))
+
+        return {
+            "date_from": period_dates.min().date().isoformat(),
+            "date_to": period_dates.max().date().isoformat(),
+            "n_observations": int(mask.sum()),
+            "shap": [
+                {"feature": name, "value": float(values_by_feature[name])}
+                for name in feature_order
+            ],
+        }
+
+    split = len(dates) // 2
+    positions = pd.Series(range(len(dates)), index=dates.index)
+
+    first_period = build_period(positions < split)
+    second_period = build_period(positions >= split)
+
+    return importance, explanation, lag_1_sensitivity, first_period, second_period
