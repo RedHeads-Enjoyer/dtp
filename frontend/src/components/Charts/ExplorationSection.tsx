@@ -22,7 +22,7 @@ export const ExplorationSection = ({ data, loading }: ExplorationSectionProps) =
       (до округления: {data.prediction.toFixed(2)})
     </p>
 
-    {data.feature_date !== data.date && (
+    {data.feature_date !== data.date && !loading && (
       <p>Для этой точки использованы признаки за {data.feature_date}.</p>
     )}
 

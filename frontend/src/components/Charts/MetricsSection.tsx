@@ -7,8 +7,9 @@ type MetricsSectionProps = {
 }
 
 export const MetricsSection = ({ metrics }: MetricsSectionProps) => {
-  const maeData  = metrics.map((m) => ({ name: m.model_name, MAE:  m.mae_test  }));
-  const maseData = metrics.map((m) => ({ name: m.model_name, MASE: m.mase_test, isBest: m.is_best }));
+  const modelName = (name: string) => name == "Baseline" ? "Базовая" : name
+  const maeData  = metrics.map((m) => ({ name: modelName(m.model_name), MAE:  m.mae_test  }));
+  const maseData = metrics.map((m) => ({ name: modelName(m.model_name), MASE: m.mase_test, isBest: m.is_best }));
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 24 }}>
