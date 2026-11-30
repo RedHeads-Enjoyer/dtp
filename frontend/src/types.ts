@@ -161,9 +161,21 @@ export type Exploration = {
   contributions: ImportanceItem[];
 };
 
+export type SensitivityItem = {
+  value: number;
+  prediction: number;
+}
+
+export type Sensitivity = {
+  feature_date: string;
+  feature: string;
+  points: SensitivityItem[];
+};
+
 export type DashboardData = {
   metrics:  Metric[];
   forecast: ForecastPoint[];
   importance: Importance;
   explanation: Exploration;
+  sensitivity: Sensitivity
 }

@@ -21,7 +21,15 @@ export const ForecastSection = ({ data }: ForecastSectionProps) => {
       <LineChart data={data}>
         <CartesianGrid strokeDasharray="3 3" />
         <XAxis dataKey="date" tick={{ fontSize: 11 }} interval={Math.floor(data.length / 8)} />
-        <YAxis />
+        <YAxis
+          width={42}
+          label={{
+            value: "Количество ДТП",
+            angle: -90,
+            position: "insideLeft",
+            style: { textAnchor: "middle" },
+          }}
+        />
         <Tooltip />
         <Legend />
         <Line dataKey="actual"   name={"Данные"}   stroke={COLORS.actual}   strokeWidth={2}    />

@@ -1,3 +1,5 @@
+from typing import Any
+
 from sklearn.inspection import permutation_importance
 
 from models.BaseModel import BaseModel
@@ -15,13 +17,14 @@ def get_dashboard_data(conn) -> dict:
     test_dates  = X_test["date"].dt.strftime("%Y-%m-%d").tolist()
     actual_test = y_test.tolist()
 
-    importance, explanation = _build_importance(conn, X_test, y_test)
+    importance, explanation, lag_1_sensitivity = _build_importance(conn, X_test, y_test)
 
     return {
         "metrics":  _build_metrics(conn),
         "forecast": _build_forecast(conn, X_test, test_dates, actual_test),
         "importance": importance,
         "explanation": explanation,
+        "sensitivity": lag_1_sensitivity,
     }
 
 
@@ -113,7 +116,9 @@ def _fetch_artifact_path(conn, model_id: int) -> str | None:
 
     return row[0] if row else None
 
-def _build_importance(conn, X_test, y_test) -> tuple[dict | None, dict | None]:
+def _build_importance(conn, X_test, y_test) -> tuple[None, None] | tuple[
+    dict[str, list[dict[str, float | int | Any]]], dict[str, str | float | int | list[dict[str, float | int | Any]]],
+    dict[str, str | list[dict[str, int | float]]] | None]:
     if X_test.empty:
         return None, None
 
@@ -176,4 +181,21 @@ def _build_importance(conn, X_test, y_test) -> tuple[dict | None, dict | None]:
         ),
     }
 
-    return importance, explanation
+    lag_1_sensitivity = None
+
+    if "accidents_lag_1" in features:
+        lag_values = list(range(51))
+        scenarios = X.iloc[[len(X) - 1] * len(lag_values)].reset_index(drop=True)
+        scenarios["accidents_lag_1"] = lag_values
+
+        predictions = model.predict(scenarios)
+        lag_1_sensitivity = {
+            "feature_date": feature_date.date().isoformat(),
+            "feature": "accidents_lag_1",
+            "points": [
+                {"lag_1": lag, "prediction": float(pred)}
+                for lag, pred in zip(lag_values, predictions)
+            ],
+        }
+
+    return importance, explanation, lag_1_sensitivity

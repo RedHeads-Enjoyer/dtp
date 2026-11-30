@@ -1,9 +1,10 @@
 import {useDashboard} from "../hooks/useDashboard.ts";
-import type {Exploration, Importance, Metric} from "../types.ts";
+import type {Exploration, Importance, Metric, Sensitivity} from "../types.ts";
 import {Loader} from "../components/Loader/Loader.tsx";
 import {MetricBarChart} from "../components/Charts/MetricBarChart.tsx";
 import {ForecastSection} from "../components/Charts/ForecastSection.tsx";
 import {COLORS} from "../components/Charts/colors.ts";
+import {CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis} from "recharts";
 
 
 export const Dashboard = () => {
@@ -25,6 +26,8 @@ export const Dashboard = () => {
       <ExplorationSection data={data.explanation} />
       <h3>Важность признаков</h3>
       <ImportanceSection data={data.importance} />
+      <h3>Зависимость прогноза LightGBM от числа ДТП в прошлый день</h3>
+      <SensitivitySection data={data.sensitivity} />
     </div>
   );
 }
@@ -114,3 +117,51 @@ const ExplorationSection = ({ data }: ExplorationSectionProps) => {
     </div>
   );
 };
+
+export const SensitivitySection = ({ data }: { data: Sensitivity }) => {
+  const formatTick = new Intl.NumberFormat("ru-RU", {
+    maximumFractionDigits: 2,
+  });
+
+  return (<div>
+    <p>Прогноз на {data.feature_date}: меняется только число ДТП накануне (accidents_lag_1). Остальные признаки остаются неизменными. </p>
+
+    <ResponsiveContainer width="100%" height={300}>
+      <LineChart data={data.points}>
+        <CartesianGrid strokeDasharray="3 3" />
+        <XAxis
+          dataKey="lag_1"
+          tick={{ fontSize: 11 }}
+          interval={9}
+          height={42}
+          label={{
+            value: "ДТП накануне (accidents_lag_1)",
+            position: "insideBottom",
+            offset: 4,
+          }}
+        />
+        <Tooltip
+          formatter={(value) =>
+            typeof value === "number" ? formatTick.format(value) : value
+          }
+        />
+        <YAxis
+          width={42}
+          label={{
+            value: "Количество ДТП",
+            angle: -90,
+            position: "insideLeft",
+            style: { textAnchor: "middle" },
+          }}
+        />
+        <Line
+          dataKey="prediction"
+          name="LightGBM"
+          stroke={COLORS.actual}
+          strokeWidth={2}
+        />
+
+      </LineChart>
+    </ResponsiveContainer>
+  </div>)
+}
