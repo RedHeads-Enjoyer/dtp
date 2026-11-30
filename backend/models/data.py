@@ -4,6 +4,7 @@ from sklearn.model_selection import train_test_split
 
 import pandas as pd
 
+from exceptions.NoFeaturesError import NoFeaturesError
 from services.config import TEST_SIZE, SEED
 from services.feature import get_features
 
@@ -11,6 +12,10 @@ from services.feature import get_features
 def load_features(withDate: bool = False) -> tuple[Any, Any, Any, Any, Any]:
     records = get_features(1, -1)
     df = pd.DataFrame(records["items"])
+
+    if df.empty:
+        raise NoFeaturesError("Нет данных для построения признаков")
+
     df["date"] = pd.to_datetime(df["date"])
 
     num_cols = df.columns.drop("date")

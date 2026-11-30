@@ -1,0 +1,2 @@
+class NoFeaturesError(Exception):
+    pass

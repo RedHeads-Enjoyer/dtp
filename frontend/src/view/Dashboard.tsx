@@ -6,7 +6,7 @@ import {ExplorationSection} from "../components/Charts/ExplorationSection.tsx";
 import {MetricsSection} from "../components/Charts/MetricsSection.tsx";
 import {SensitivitySection} from "../components/Charts/SensitivitySection.tsx";
 import {PeriodImportanceSection} from "../components/Charts/PeriodImportanceSection.tsx";
-import type {Exploration, ForecastPoint, Sensitivity} from "../types.ts";
+import type {DashboardData, Exploration, ForecastPoint, Sensitivity} from "../types.ts";
 import {useRequest} from "../hooks/useRequest.ts";
 
 type AnalysisResponse = {
@@ -24,8 +24,18 @@ export const Dashboard = () => {
     void request(`/api/dashboard/analysis?${query}`);
   };
 
+  const isDataEmpty = (data: DashboardData) => {
+    return data.explanation == null
+      || data.first_period == null
+      || data.forecast.length == 0
+      || data.importance == null
+      || data.metrics.length == 0
+      || data.second_period == null
+      || data.sensitivity == null
+  }
+
   if (loading) return <Loader />;
-  if (!data)   return <div>Нет данных. Сначала запустите модели.</div>;
+  if (!data || isDataEmpty(data))   return <div>Нет данных. Сначала запустите модели.</div>;
 
   const nextDate = data.forecast.at(-1)?.date ?? "";
   const historyLen = data.forecast.length - 1;

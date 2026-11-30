@@ -4,6 +4,7 @@ from datetime import date
 import numpy as np
 from sklearn.inspection import permutation_importance
 
+from exceptions.NoFeaturesError import NoFeaturesError
 from models.BaseModel import BaseModel
 from models.data import load_features
 
@@ -14,7 +15,18 @@ from services.config import SEED
 
 
 def get_dashboard_data(conn) -> dict:
-    _, X_test, _, y_test, _ = load_features(withDate=True)
+    try:
+        _, X_test, _, y_test, _ = load_features(withDate=True)
+    except NoFeaturesError:
+        return {
+            "metrics": _build_metrics(conn),
+            "forecast": [],
+            "importance": None,
+            "explanation": None,
+            "sensitivity": None,
+            "first_period": None,
+            "second_period": None,
+        }
 
     test_dates  = X_test["date"].dt.strftime("%Y-%m-%d").tolist()
     actual_test = y_test.tolist()
@@ -270,7 +282,10 @@ def _build_importance(conn, X_test: pd.DataFrame, y_test) -> ImportanceResult:
 
 
 def get_dashboard_analysis(conn, target_date: date) -> DashboardBlock | None:
-    _, X_test, _, _, _ = load_features(withDate=True)
+    try:
+        _, X_test, _, _, _ = load_features(withDate=True)
+    except NoFeaturesError:
+        return None
 
     if X_test.empty:
         return None
