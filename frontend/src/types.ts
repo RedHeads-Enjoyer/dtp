@@ -142,7 +142,28 @@ export type ForecastPoint = {
   lgbm: number;
 }
 
+export type ImportanceItem = {
+  feature: string;
+  value: number;
+}
+
+export type Importance = {
+  permutation: ImportanceItem[];
+  shap: ImportanceItem[];
+}
+
+export type Exploration = {
+  date: string;
+  feature_date: string;
+  base_value: number;
+  prediction: number;
+  prediction_rounded: number;
+  contributions: ImportanceItem[];
+};
+
 export type DashboardData = {
   metrics:  Metric[];
   forecast: ForecastPoint[];
+  importance: Importance;
+  explanation: Exploration;
 }

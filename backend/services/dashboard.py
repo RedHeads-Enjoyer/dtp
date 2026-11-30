@@ -1,8 +1,12 @@
+from sklearn.inspection import permutation_importance
+
 from models.BaseModel import BaseModel
 from models.data import load_features
 
 import joblib
 import pandas as pd
+
+from services.config import SEED
 
 
 def get_dashboard_data(conn) -> dict:
@@ -11,9 +15,13 @@ def get_dashboard_data(conn) -> dict:
     test_dates  = X_test["date"].dt.strftime("%Y-%m-%d").tolist()
     actual_test = y_test.tolist()
 
+    importance, explanation = _build_importance(conn, X_test, y_test)
+
     return {
         "metrics":  _build_metrics(conn),
         "forecast": _build_forecast(conn, X_test, test_dates, actual_test),
+        "importance": importance,
+        "explanation": explanation,
     }
 
 
@@ -104,3 +112,68 @@ def _fetch_artifact_path(conn, model_id: int) -> str | None:
         row = cur.fetchone()
 
     return row[0] if row else None
+
+def _build_importance(conn, X_test, y_test) -> tuple[dict | None, dict | None]:
+    if X_test.empty:
+        return None, None
+
+    path = _fetch_artifact_path(conn, model_id=3)
+    if path is None:
+        return None, None
+
+    saved_model = joblib.load(path)
+    model = getattr(saved_model, "model", saved_model)
+
+    features = model.booster_.feature_name()
+    X = X_test.loc[:, features]
+
+    shap_values = model.predict(X, pred_contrib=True)
+    mean_abs_shap = abs(shap_values[:, :-1]).mean(axis=0)
+
+    permutation = permutation_importance(
+        model,
+        X,
+        y_test,
+        scoring="neg_mean_absolute_error",
+        n_repeats=10,
+        random_state=SEED,
+    )
+
+    shap_items = [
+        {"feature": name, "value": float(value)}
+        for name, value in zip(features, mean_abs_shap)
+    ]
+    permutation_items = [
+        {"feature": name, "value": float(value)}
+        for name, value in zip(features, permutation.importances_mean)
+    ]
+
+    importance = {
+        "shap": sorted(shap_items, key=lambda item: item["value"], reverse=True),
+        "permutation": sorted(
+            permutation_items, key=lambda item: item["value"], reverse=True
+        ),
+    }
+
+    last_shap = shap_values[-1]
+    feature_date = pd.Timestamp(X_test["date"].iloc[-1])
+    forecast_date = feature_date + pd.Timedelta(days=1)
+    prediction = float(last_shap.sum())
+
+    local_items = [
+        {"feature": name, "value": float(value)}
+        for name, value in zip(features, last_shap[:-1])
+    ]
+
+    explanation = {
+        "date": forecast_date.date().isoformat(),
+        "feature_date": feature_date.date().isoformat(),
+        "base_value": float(last_shap[-1]),
+        "prediction": prediction,
+        "prediction_rounded": int(round(prediction)),
+        "contributions": sorted(
+            local_items, key=lambda item: abs(item["value"]), reverse=True
+        ),
+    }
+
+    return importance, explanation

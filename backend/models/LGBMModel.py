@@ -1,5 +1,5 @@
 from lightgbm import LGBMRegressor
-from sklearn.model_selection import GridSearchCV, TimeSeriesSplit, RandomizedSearchCV
+from sklearn.model_selection import TimeSeriesSplit, RandomizedSearchCV
 from models.AccidentModel import AccidentModel
 from services.config import CV_SPLITS
 
