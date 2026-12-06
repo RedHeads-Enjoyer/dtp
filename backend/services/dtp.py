@@ -138,6 +138,15 @@ def _update_daily(conn) -> None:
     daily["dow"] = daily.index.day_of_week
     daily["month"] = daily.index.month
 
+    # Обработка выбросов
+    accidents = daily["accidents"]
+    is_weekend = daily.index.dayofweek >= 5
+    cap = accidents.groupby(is_weekend).transform(
+        lambda s: s.shift(1).expanding(min_periods=30)
+        .quantile(0.99, interpolation="higher")
+    )
+    daily["accidents"] = accidents.clip(upper=cap).astype("int64")
+
     # Удаляем первые 7 дней, где лаги ещё не определены
     daily = daily.dropna(subset=["accidents_lag_1", "accidents_lag_7", "accidents_roll_7"])
 
