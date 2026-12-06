@@ -42,10 +42,12 @@ def _download(url: str) -> str:
 
 def _pending(conn) -> list[str]:
     with conn.cursor() as cur:
-        cur.execute(
-            "SELECT url FROM weather_raw "
-            "WHERE html IS NULL AND fetch_error IS NULL ORDER BY url"
-        )
+        cur.execute("""
+            SELECT url
+            FROM weather_raw
+            WHERE html IS NULL
+            ORDER BY url
+        """)
         return [row[0] for row in cur.fetchall()]
 
 def _set_fetch_error(conn, url: str, exc: Exception) -> None:
