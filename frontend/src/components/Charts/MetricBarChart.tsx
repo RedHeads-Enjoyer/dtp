@@ -1,6 +1,6 @@
 import "./styles.css";
 import {
-  Bar, BarChart, CartesianGrid, Rectangle, ReferenceLine,
+  Bar, BarChart, CartesianGrid, LabelList, Rectangle, ReferenceLine,
   ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 
@@ -22,7 +22,7 @@ type MetricBarChartProps = {
 
 export const MetricBarChart = ({title, dataKey, data, color, horizontal = false}: MetricBarChartProps) => {
   const formatTick = new Intl.NumberFormat("ru-RU", {
-    maximumFractionDigits: 2,
+    maximumFractionDigits: 4,
   });
 
   return (  <div style={{ minWidth: 0 }}>
@@ -67,7 +67,21 @@ export const MetricBarChart = ({title, dataKey, data, color, horizontal = false}
               radius={4}
             />
           )}
-        />
+        >
+          {!horizontal && (
+            <LabelList
+              dataKey={dataKey}
+              position="insideTop"
+              offset={8}
+              fill="#fff"
+              fontSize={13}
+              fontWeight={600}
+              formatter={(value) =>
+                typeof value === "number" ? formatTick.format(value) : ""
+              }
+            />
+          )}
+        </Bar>
       </BarChart>
     </ResponsiveContainer>
   </div>
