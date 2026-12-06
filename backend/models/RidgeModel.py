@@ -19,7 +19,7 @@ class RidgeModel(AccidentModel):
         grid_search = GridSearchCV(
             estimator=Ridge(),
             param_grid=param_grid,
-            scoring="neg_mean_squared_error",
+            scoring="neg_mean_absolute_error",
             cv=TimeSeriesSplit(n_splits=CV_SPLITS),
             n_jobs=-1,
         )
