@@ -1,5 +1,5 @@
 from lightgbm import LGBMRegressor
-from sklearn.model_selection import TimeSeriesSplit, RandomizedSearchCV
+from sklearn.model_selection import TimeSeriesSplit, GridSearchCV
 from models.AccidentModel import AccidentModel
 from services.config import CV_SPLITS
 
@@ -16,13 +16,11 @@ class LGBMModel(AccidentModel):
             "max_depth": [3, 5, 7],
         }
 
-        search = RandomizedSearchCV(
+        search = GridSearchCV(
             estimator=LGBMRegressor(random_state=self.random_seed, verbose=-1),
-            param_distributions=param_grid,
-            n_iter=10,
+            param_grid=param_grid,
             scoring="neg_mean_absolute_error",
             cv=TimeSeriesSplit(n_splits=CV_SPLITS),
-            random_state=self.random_seed,
             n_jobs=-1,
         )
 
